@@ -8,7 +8,6 @@ with an office access password.
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass, field
 from hmac import compare_digest
 from pathlib import Path
@@ -40,14 +39,9 @@ from app.services.employee import EmployeeSelectionManager
 
 SESSION_IDLE_TIMEOUT_SECONDS = 12 * 60 * 60
 MAX_SERVER_SESSIONS = 200
-LOGIN_FAILURE_LIMIT = 5
-LOGIN_FAILURE_WINDOW_SECONDS = 5 * 60
 LOGIN_REQUIRED_HEADER = "X-Safe-Cells-Login-Required"
 LOGIN_REQUIRED_MESSAGE = "Сеанс завершён. Войдите снова."
 WRONG_PASSWORD_MESSAGE = "Неверный пароль."
-TOO_MANY_ATTEMPTS_MESSAGE = (
-    "Слишком много неудачных попыток. Подождите несколько минут и попробуйте снова."
-)
 
 # Extension keys whose value must be different for every logged-in browser.
 SESSION_SCOPED_EXTENSIONS = {
@@ -158,46 +152,6 @@ class ServerSessionStore:
             return len(self._sessions)
 
 
-class LoginThrottle:
-    """Blocks password guessing from one address after repeated failures."""
-
-    def __init__(
-        self,
-        *,
-        limit: int = LOGIN_FAILURE_LIMIT,
-        window_seconds: int = LOGIN_FAILURE_WINDOW_SECONDS,
-        clock: Callable[[], float] = monotonic,
-    ) -> None:
-        self._limit = limit
-        self._window = window_seconds
-        self._clock = clock
-        self._failures: dict[str, deque[float]] = {}
-        self._lock = Lock()
-
-    def _recent(self, address: str, now: float) -> deque[float]:
-        failures = self._failures.setdefault(address, deque())
-        while failures and now - failures[0] > self._window:
-            failures.popleft()
-        return failures
-
-    def blocked(self, address: str) -> bool:
-        with self._lock:
-            now = self._clock()
-            blocked = len(self._recent(address, now)) >= self._limit
-            if not self._failures.get(address):
-                self._failures.pop(address, None)
-            return blocked
-
-    def record_failure(self, address: str) -> None:
-        with self._lock:
-            now = self._clock()
-            self._recent(address, now).append(now)
-
-    def reset(self, address: str) -> None:
-        with self._lock:
-            self._failures.pop(address, None)
-
-
 class SessionScopedExtensions(dict):
     """Returns the current browser's own managers for session-scoped keys.
 
@@ -221,10 +175,6 @@ class SessionScopedExtensions(dict):
     def get(self, key: Any, default: Any = None) -> Any:
         scoped, value = self._scoped(key)
         return value if scoped else super().get(key, default)
-
-
-def _client_address() -> str:
-    return request.remote_addr or "unknown"
 
 
 def _safe_next(value: object) -> str:
@@ -258,20 +208,12 @@ def login_form():
 
 @server_auth_blueprint.post("/login")
 def login_submit():
-    throttle: LoginThrottle = current_app.extensions["safe_cells_login_throttle"]
-    address = _client_address()
     next_path = _safe_next(request.form.get("next"))
-    if throttle.blocked(address):
-        return render_template(
-            "login.html", error=TOO_MANY_ATTEMPTS_MESSAGE, next_path=next_path
-        ), 429
     password = request.form.get("password", "")
     if not verify_password(password, _options().access_password_hash):
-        throttle.record_failure(address)
         return render_template(
             "login.html", error=WRONG_PASSWORD_MESSAGE, next_path=next_path
         ), 401
-    throttle.reset(address)
     # A new identifier on every login prevents reuse of an old cookie.
     _store().discard(session.get("sid"))
     session.clear()
@@ -325,7 +267,6 @@ def install_server_mode(app: Flask, options: ServerOptions) -> None:
         idle_timeout_seconds=options.idle_timeout_seconds,
         max_sessions=options.max_sessions,
     )
-    scoped["safe_cells_login_throttle"] = LoginThrottle()
     app.register_blueprint(server_auth_blueprint)
 
     def require_login():

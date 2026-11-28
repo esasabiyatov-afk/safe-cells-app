@@ -20,7 +20,6 @@ from app.server import (
 )
 from app.server_mode import (
     LOGIN_REQUIRED_HEADER,
-    LoginThrottle,
     ServerOptions,
     ServerSessionStore,
     _safe_next,
@@ -90,13 +89,13 @@ def test_pages_and_api_require_login_but_health_is_public(server_app):
     assert client.get("/static/js/server.js").status_code == 200
 
 
-def test_wrong_password_is_rejected_and_repeated_guessing_is_blocked(server_app):
+def test_wrong_password_is_rejected_without_lockout(server_app):
     client = server_app.test_client()
-    for _ in range(5):
+    for _ in range(10):
         assert _login(client, "wrong-password").status_code == 401
-    blocked = _login(client)
-    assert blocked.status_code == 429
     assert client.get("/api/employee").status_code == 401
+    assert _login(client).status_code == 303
+    assert client.get("/api/employee").status_code == 200
 
 
 def test_correct_password_opens_interface_with_session_cookie(server_app):
@@ -211,16 +210,6 @@ def test_session_store_expires_idle_sessions_and_limits_count():
     now[0] = 30
     assert store.get(third) is None
     assert store.get("") is None and store.get(None) is None
-
-
-def test_login_throttle_forgets_old_failures():
-    now = [0.0]
-    throttle = LoginThrottle(limit=2, window_seconds=10, clock=lambda: now[0])
-    throttle.record_failure("a")
-    throttle.record_failure("a")
-    assert throttle.blocked("a") and not throttle.blocked("b")
-    now[0] = 11
-    assert not throttle.blocked("a")
 
 
 def _environment(tmp_path: Path, data_directory: Path) -> ServerEnvironment:
