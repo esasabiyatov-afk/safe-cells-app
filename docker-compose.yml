@@ -1,6 +1,6 @@
 # Safe Cells — server version.
 #   ./server-data   — the whole shared folder: both databases, templates, backups
-#   ./server-config — access password hash and cookie key (created by the app)
+#   ./server-config — cookie signing key (created by the app)
 services:
   safe-cells:
     build: .
