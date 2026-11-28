@@ -12,7 +12,7 @@ closed, which matches closing the EXE.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from hmac import compare_digest
+import json
 from pathlib import Path
 import secrets
 from threading import Lock
@@ -20,13 +20,10 @@ from time import monotonic
 from typing import Any, Callable
 
 from flask import (
-    Blueprint,
     Flask,
     current_app,
     g,
     has_request_context,
-    jsonify,
-    redirect,
     request,
     session,
 )
@@ -156,24 +153,8 @@ class SessionScopedExtensions(dict):
         return value if scoped else super().get(key, default)
 
 
-server_session_blueprint = Blueprint("server_session", __name__)
-
-
 def _store() -> ServerSessionStore:
     return current_app.extensions["safe_cells_server_sessions"]
-
-
-@server_session_blueprint.post("/logout")
-def logout():
-    """«Выйти»: forget this browser's employee, ABS and admin state."""
-
-    state: ServerSessionState = g.safe_cells_server_session
-    supplied = request.form.get("token", "")
-    if not supplied or not compare_digest(supplied, state.private_token):
-        return jsonify({"message": "Выход не подтверждён."}), 403
-    _store().discard(session.get("sid"))
-    session.clear()
-    return redirect("/", code=303)
 
 
 def install_server_mode(app: Flask, options: ServerOptions) -> None:
@@ -196,7 +177,6 @@ def install_server_mode(app: Flask, options: ServerOptions) -> None:
     scoped["safe_cells_server_sessions"] = ServerSessionStore(
         max_sessions=options.max_sessions
     )
-    app.register_blueprint(server_session_blueprint)
 
     def attach_browser_state():
         if request.endpoint in STATELESS_ENDPOINTS:
@@ -207,8 +187,11 @@ def install_server_mode(app: Flask, options: ServerOptions) -> None:
                 # The page holds a token of a state that no longer exists
                 # (server restart). Ask the page to reload instead of failing.
                 session.clear()
-                response = jsonify({"message": RELOAD_REQUIRED_MESSAGE})
-                response.status_code = 409
+                response = current_app.response_class(
+                    json.dumps({"message": RELOAD_REQUIRED_MESSAGE}, ensure_ascii=False),
+                    status=409,
+                    mimetype="application/json",
+                )
                 response.headers[RELOAD_REQUIRED_HEADER] = "1"
                 return response
             session_id, state = _store().create()
@@ -222,11 +205,7 @@ def install_server_mode(app: Flask, options: ServerOptions) -> None:
 
     @app.context_processor
     def server_mode_context():
-        state = g.get("safe_cells_server_session")
-        return {
-            "server_mode": True,
-            "server_logout_token": None if state is None else state.private_token,
-        }
+        return {"server_mode": True}
 
 
 def read_or_create_secret_key(path: Path) -> str:

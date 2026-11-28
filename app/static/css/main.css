@@ -2424,6 +2424,3 @@ body.ui-hints-hidden .page-footer span:last-child {
     overflow-wrap: anywhere;
   }
 }
-
-/* Server version: logout button. */
-.server-logout-form { margin: 0; }

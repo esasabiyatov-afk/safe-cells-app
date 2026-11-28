@@ -94,23 +94,10 @@ def test_each_browser_has_its_own_employee_and_token(settings, server_app):
     assert third_client.get("/api/employee").get_json()["selection_required"] is True
 
 
-def test_logout_requires_own_token_and_resets_only_that_browser(settings, server_app):
-    employee = EmployeeRecord(str(uuid4()), "Тестов Иван", True)
-    _store_employees(settings, [employee])
-    first_client = server_app.test_client()
-    second_client = server_app.test_client()
-    first_token = _token(first_client)
-    second_token = _token(second_client)
-    _select(first_client, first_token, employee.employee_id)
-    _select(second_client, second_token, employee.employee_id)
-
-    assert first_client.post("/logout", data={"token": "forged"}).status_code == 403
-    response = first_client.post("/logout", data={"token": first_token})
-    assert response.status_code == 303 and response.headers["Location"] == "/"
-
-    _token(first_client)
-    assert first_client.get("/api/employee").get_json()["selection_required"] is True
-    assert second_client.get("/api/employee").get_json()["selected_employee_name"] == "Тестов Иван"
+def test_server_version_has_no_exit_button(server_app):
+    body = server_app.test_client().get("/").get_data(as_text=True)
+    assert "server-logout-form" not in body
+    assert server_app.test_client().post("/logout").status_code == 404
 
 
 def test_unknown_browser_state_on_api_asks_page_to_reload(settings, initialized_databases):
@@ -144,7 +131,6 @@ def test_portable_mode_is_unchanged(settings, initialized_databases):
     body = client.get("/").get_data(as_text=True)
     assert "server.js" not in body
     assert 'data-server-mode="false"' in body
-    assert client.post("/logout").status_code == 404
 
 
 def test_session_store_drops_least_recently_used_when_full():
