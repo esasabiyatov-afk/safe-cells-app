@@ -1,0 +1,20 @@
+# Safe Cells — server version.
+#   ./server-data   — the whole shared folder: both databases, templates, backups
+#   ./server-config — access password hash and cookie key (created by the app)
+services:
+  safe-cells:
+    build: .
+    image: safe-cells-server:latest
+    container_name: safe-cells
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./server-data:/data
+      - ./server-config:/config
+    environment:
+      TZ: Asia/Bishkek
+      # Set to "1" only when the app is opened through HTTPS.
+      SAFE_CELLS_SECURE_COOKIES: "0"
+      # Set to "1" only behind a reverse proxy (nginx etc.) that sets X-Forwarded-*.
+      SAFE_CELLS_TRUST_PROXY: "0"

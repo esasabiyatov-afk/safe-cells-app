@@ -48,3 +48,7 @@ employee-profiles.json
 .vscode/
 Thumbs.db
 .DS_Store
+
+# Server (Docker) version volumes
+server-data/
+server-config/

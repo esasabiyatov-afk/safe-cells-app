@@ -2424,3 +2424,10 @@ body.ui-hints-hidden .page-footer span:last-child {
     overflow-wrap: anywhere;
   }
 }
+
+/* Server version: login page and logout button. */
+.server-logout-form { margin: 0; }
+.server-login-form { display: grid; gap: 10px; margin-top: 22px; text-align: left; }
+.server-login-label { font-size: 13px; font-weight: 700; color: #233143; }
+.server-login-form input[type="password"] { min-height: 38px; padding: 7px 10px; border: 1px solid #9aa6b2; border-radius: 4px; font: inherit; }
+.server-login-form .runtime-exit-button { justify-self: start; }

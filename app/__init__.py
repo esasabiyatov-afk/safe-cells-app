@@ -42,12 +42,14 @@ from app.services.instances import attach_instance_coordinator
 
 if TYPE_CHECKING:
     from app.runtime import BrowserLifecycle
+    from app.server_mode import ServerOptions
 
 
 def create_app(
     settings: Settings,
     *,
     runtime_lifecycle: "BrowserLifecycle | None" = None,
+    server_options: "ServerOptions | None" = None,
 ) -> Flask:
     """Create the Flask app without creating or mutating any database files."""
 
@@ -69,20 +71,24 @@ def create_app(
     if runtime_lifecycle is not None:
         app.extensions["safe_cells_runtime_lifecycle"] = runtime_lifecycle
     instance_coordinator = attach_instance_coordinator(app, settings)
-    employee_selection = EmployeeSelectionManager()
-    app.extensions["safe_cells_employee_selection"] = employee_selection
+    app.extensions["safe_cells_employee_selection"] = EmployeeSelectionManager()
+
+    # Looked up on every call: in server mode each browser has its own manager.
+    def employee_selection():
+        return app.extensions["safe_cells_employee_selection"]
+
     app.config["EMPLOYEE_PROVIDER"] = lambda: get_selected_actor_name(
-        settings, employee_selection
+        settings, employee_selection()
     )
-    app.config["IS_ADMIN_PROVIDER"] = employee_selection.is_admin
+    app.config["IS_ADMIN_PROVIDER"] = lambda: employee_selection().is_admin()
 
     def document_employee_provider(employee_id):
         try:
             return get_document_employee_name(
-                settings, employee_selection, employee_id
+                settings, employee_selection(), employee_id
             )
         except EmployeeSelectionRequiredError:
-            if employee_selection.is_admin():
+            if employee_selection().is_admin():
                 raise
             # Tests and controlled integrations may provide the actor directly.
             # The production provider still raises when nobody is selected.
@@ -133,5 +139,10 @@ def create_app(
     @app.errorhandler(EmployeeDirectoryReadError)
     def employee_directory_unavailable(error):
         return {"message": str(error)}, 503
+
+    if server_options is not None:
+        from app.server_mode import install_server_mode
+
+        install_server_mode(app, server_options)
 
     return app

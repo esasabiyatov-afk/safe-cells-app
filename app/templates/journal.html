@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Журнал ячеек — Депозитарий</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  {% if server_mode %}<script defer src="{{ url_for('static', filename='js/server.js') }}"></script>{% endif %}
   <script defer src="{{ url_for('static', filename='js/runtime.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/journal.js') }}"></script>
 </head>
@@ -16,6 +17,7 @@
   data-today="{{ today }}"
   data-private-token="{{ private_token }}"
   data-runtime-enabled="{{ 'true' if runtime_enabled else 'false' }}"
+  data-server-mode="{{ 'true' if server_mode else 'false' }}"
   data-runtime-heartbeat-url="{{ url_for('system.runtime_heartbeat') }}"
   data-runtime-disconnect-url="{{ url_for('system.runtime_disconnect') }}"
   data-runtime-shutdown-url="{{ url_for('system.runtime_shutdown') }}"
@@ -28,6 +30,7 @@
     <div class="journal-header-actions">
       <a class="secondary-button journal-back-link" href="{{ url_for('main.index') }}">Вернуться к ячейкам</a>
       <button class="runtime-exit-button" type="button" data-runtime-exit {% if not runtime_enabled %}hidden{% endif %}>Выйти</button>
+      {% if server_mode %}<form class="server-logout-form" method="post" action="{{ url_for('server_auth.logout') }}"><input type="hidden" name="token" value="{{ server_logout_token }}"><button class="runtime-exit-button" type="submit">Выйти</button></form>{% endif %}
     </div>
   </header>
 

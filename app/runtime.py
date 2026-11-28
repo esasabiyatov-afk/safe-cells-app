@@ -209,6 +209,20 @@ def load_startup_settings(config_path: Path) -> Settings:
 
     try:
         settings = load_settings(config_path)
+    except ConfigError as exc:
+        raise StartupError(str(exc)) from exc
+    except OSError as exc:
+        raise StartupError(
+            "Не удалось получить данные с сетевого диска. Проверьте подключение к сети"
+        ) from exc
+    validate_startup_settings(settings)
+    return settings
+
+
+def validate_startup_settings(settings: Settings) -> None:
+    """Check the shared folder, databases and templates before serving."""
+
+    try:
         validate_database_pair(settings)
         template_directory = settings.database_directory / "templates"
         if not template_directory.is_dir():
@@ -232,7 +246,6 @@ def load_startup_settings(config_path: Path) -> Settings:
         raise StartupError(
             "Не удалось получить данные с сетевого диска. Проверьте подключение к сети"
         ) from exc
-    return settings
 
 
 def _write_ready_file(path: Path, state: RuntimeReadyState) -> None:
