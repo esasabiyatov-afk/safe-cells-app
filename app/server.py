@@ -2,7 +2,6 @@
 
 Commands:
   serve          start the web server (default)
-  set-password   set the office access password
   admin ...      run an administrative command of ``app.cli``
                  (for example ``admin init-db --confirm INITIALIZE``)
 """
@@ -11,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import getpass
 import json
 import os
 from pathlib import Path
@@ -28,12 +26,9 @@ from app.config import (
 )
 from app.runtime import StartupError, validate_startup_settings
 from app.server_mode import ServerOptions, read_or_create_secret_key
-from app.services.admin_auth import AdminPasswordError, hash_password
 
 
-ACCESS_PASSWORD_FILE_NAME = "access_password.hash"
 SECRET_KEY_FILE_NAME = "secret_key"
-MIN_ACCESS_PASSWORD_LENGTH = 8
 
 
 class ServerConfigError(RuntimeError):
@@ -88,10 +83,6 @@ class ServerEnvironment:
         )
 
     @property
-    def password_file(self) -> Path:
-        return self.config_directory / ACCESS_PASSWORD_FILE_NAME
-
-    @property
     def secret_key_file(self) -> Path:
         return self.config_directory / SECRET_KEY_FILE_NAME
 
@@ -110,33 +101,6 @@ class ServerEnvironment:
         }
 
 
-def read_access_password_hash(path: Path) -> str:
-    if not path.is_file():
-        raise ServerConfigError(
-            "Пароль входа не задан. Выполните: docker compose run --rm safe-cells set-password"
-        )
-    value = path.read_text(encoding="utf-8").strip()
-    if not value:
-        raise ServerConfigError("Файл пароля входа пуст. Задайте пароль заново.")
-    return value
-
-
-def write_access_password_hash(path: Path, password: str) -> None:
-    if len(password) < MIN_ACCESS_PASSWORD_LENGTH:
-        raise AdminPasswordError(
-            f"Пароль должен содержать не меньше {MIN_ACCESS_PASSWORD_LENGTH} символов."
-        )
-    encoded = hash_password(password)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(encoded + "\n", encoding="utf-8")
-    try:
-        temporary.chmod(0o600)
-    except OSError:
-        pass
-    temporary.replace(path)
-
-
 def build_server_app(environment: ServerEnvironment):
     try:
         settings = environment.settings()
@@ -144,7 +108,6 @@ def build_server_app(environment: ServerEnvironment):
         raise StartupError(str(exc)) from exc
     validate_startup_settings(settings)
     options = ServerOptions(
-        access_password_hash=read_access_password_hash(environment.password_file),
         secret_key=read_or_create_secret_key(environment.secret_key_file),
         secure_cookies=environment.secure_cookies,
     )
@@ -178,22 +141,6 @@ def serve(environment: ServerEnvironment) -> int:
     return 0
 
 
-def set_password(environment: ServerEnvironment, *, password: str | None = None) -> int:
-    if password is None:
-        password = getpass.getpass("Новый пароль входа: ")
-        confirmation = getpass.getpass("Повторите пароль: ")
-        if password != confirmation:
-            print("Пароли не совпадают. Ничего не изменено.", file=sys.stderr)
-            return 2
-    try:
-        write_access_password_hash(environment.password_file, password)
-    except AdminPasswordError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    print("Пароль входа сохранён. Перезапустите контейнер: docker compose restart")
-    return 0
-
-
 def run_admin_command(environment: ServerEnvironment, arguments: Sequence[str]) -> int:
     from app.cli import main as cli_main
 
@@ -215,14 +162,12 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
         "command",
         nargs="?",
         default="serve",
-        choices=("serve", "set-password", "admin"),
+        choices=("serve", "admin"),
     )
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
         environment = ServerEnvironment.from_mapping(os.environ if env is None else env)
-        if args.command == "set-password":
-            return set_password(environment)
         if args.command == "admin":
             return run_admin_command(environment, args.arguments)
         return serve(environment)

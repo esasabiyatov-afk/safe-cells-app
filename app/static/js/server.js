@@ -1,23 +1,18 @@
 "use strict";
 
-// Server version only: when the login session has expired, any API request
-// returns 401 with a marker header. Send the employee back to the login page
-// instead of showing a confusing error.
+// Server version only: after the program on the server was restarted, the
+// page holds a token that no longer exists. The server marks such answers,
+// and the page simply reloads so the employee picks their name again.
 (() => {
   if (document.body.dataset.serverMode !== "true") return;
   const originalFetch = window.fetch.bind(window);
-  let redirecting = false;
+  let reloading = false;
 
   window.fetch = async (...args) => {
     const response = await originalFetch(...args);
-    if (
-      response.status === 401 &&
-      response.headers.get("X-Safe-Cells-Login-Required") === "1" &&
-      !redirecting
-    ) {
-      redirecting = true;
-      const next = window.location.pathname + window.location.search;
-      window.location.assign("/login?next=" + encodeURIComponent(next));
+    if (response.headers.get("X-Safe-Cells-Reload-Required") === "1" && !reloading) {
+      reloading = true;
+      window.location.reload();
     }
     return response;
   };

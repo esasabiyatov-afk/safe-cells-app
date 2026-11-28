@@ -98,7 +98,7 @@
       </div>
       <button class="settings-icon-button" id="adminOpen" type="button" title="Настройки" aria-label="Настройки" hidden>⚙</button>
       <button class="runtime-exit-button" type="button" data-runtime-exit {% if not runtime_enabled %}hidden{% endif %}>Выйти</button>
-      {% if server_mode %}<form class="server-logout-form" method="post" action="{{ url_for('server_auth.logout') }}"><input type="hidden" name="token" value="{{ server_logout_token }}"><button class="runtime-exit-button" type="submit">Выйти</button></form>{% endif %}
+      {% if server_mode %}<form class="server-logout-form" method="post" action="{{ url_for('server_session.logout') }}"><input type="hidden" name="token" value="{{ server_logout_token }}"><button class="runtime-exit-button" type="submit">Выйти</button></form>{% endif %}
     </div>
   </header>
 
